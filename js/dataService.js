@@ -1,4 +1,4 @@
-import { initializeApp } from "https://www.gstatic.com/firebasejs/12.2.1/firebase-app.js";
+import { getFirebaseApp } from "./firebase.js";
 import { getFirestore, collection, onSnapshot, query, orderBy, limit } from "https://www.gstatic.com/firebasejs/12.2.1/firebase-firestore.js";
 import { FIREBASE_CONFIG, COLLECTION, READING_LIMIT } from "./config.js";
 
@@ -59,7 +59,7 @@ function addAlert(n, s) {
 
 async function startFirebase() {
   if (!hasConfig()) throw new Error("Firebase configuration is empty. Add your Firebase Web App config in js/config.js.");
-  const app = initializeApp(FIREBASE_CONFIG);
+  const app = getFirebaseApp();
   const db = getFirestore(app);
   const nodeUnsub = onSnapshot(collection(db, COLLECTION), nodeSnap => {
     nodeSnap.docChanges().forEach(change => {

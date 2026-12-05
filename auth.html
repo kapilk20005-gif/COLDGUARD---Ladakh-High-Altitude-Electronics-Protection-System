@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0b2238">
+  <meta name="description" content="Secure access to the ColdGuard monitoring dashboard.">
+  <title>ColdGuard | Account Access</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+
+<body class="auth-page">
+  <main class="auth-shell">
+    <section class="auth-visual">
+      <div class="auth-brand"><span class="auth-mark">C</span>
+        <div><strong>ColdGuard</strong><small>LADAKH FIELD MONITORING</small></div>
+      </div>
+      <div class="auth-message"><span class="auth-eyebrow">HIGH ALTITUDE · REAL-TIME PROTECTION</span>
+        <h1>Protecting critical systems in the coldest conditions.</h1>
+        <p>One secure workspace for forward-base telemetry, battery health and field operations.</p>
+      </div>
+      <div class="auth-visual-foot"><span class="auth-live-dot"></span> Monitoring the high-altitude network</div>
+    </section>
+    <section class="auth-panel">
+      <div class="auth-card">
+        <div class="auth-mobile-brand"><span class="auth-mark">C</span><strong>ColdGuard</strong></div>
+        <div class="auth-tabs" role="tablist" aria-label="Account access">
+          <button class="auth-tab active" id="loginTab" type="button" role="tab" aria-selected="true">Sign in</button>
+          <button class="auth-tab" id="registerTab" type="button" role="tab" aria-selected="false">Create
+            account</button>
+        </div>
+        <div class="auth-heading"><span class="auth-eyebrow" id="formEyebrow">WELCOME BACK</span>
+          <h2 id="formTitle">Sign in to ColdGuard</h2>
+          <p id="formSubtitle">Enter your account details to open the monitoring dashboard.</p>
+        </div>
+        <form id="authForm" novalidate autocomplete="on">
+          <label class="auth-field" id="nameField" hidden>Full name<input id="fullName" type="text" autocomplete="name"
+              placeholder="Enter your name" maxlength="80"></label>
+          <label class="auth-field">Email address<input id="email" type="email" inputmode="email" autocomplete="email"
+              placeholder="name@example.com" maxlength="254" required></label>
+          <label class="auth-field">Password<input id="password" type="password" autocomplete="current-password"
+              placeholder="At least 6 characters" minlength="6" required></label>
+          <label class="auth-field" id="confirmField" hidden>Confirm password<input id="confirmPassword" type="password"
+              autocomplete="new-password" placeholder="Enter password again" minlength="6"></label>
+          <button class="auth-submit" id="submitBtn" type="submit">Sign in <span>→</span></button>
+        </form>
+        <button class="forgot-link" id="forgotBtn" type="button">Forgot password?</button>
+        <p class="auth-message-box" id="authMessage" role="status" aria-live="polite"></p>
+        <p class="auth-legal">Access is restricted to authorized ColdGuard operators. Keep your password private.</p>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="js/auth-page.js"></script>
+</body>
+
+</html>

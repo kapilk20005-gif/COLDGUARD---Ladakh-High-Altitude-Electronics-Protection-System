@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="auth-pending">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
 <meta name="description" content="ColdGuard Ladakh Forward Base Monitoring System">
@@ -19,7 +19,7 @@
       <button class="nav-item" data-scroll="settings"><span class="ico">⚙</span>Settings</button>
     </nav>
     <div class="side-bottom">
-      <img src="mountain-silhouette.png" alt="Ladakh mountains">
+      <img src="mountain-hero.png" alt="Ladakh mountains">
       <p>High Altitude<br>High Responsibility<br>Stronger Together</p>
       <div class="mini-bars"><i></i><i></i><i></i></div>
     </div>
@@ -28,7 +28,7 @@
   <main class="content" id="home">
     <header class="topbar">
       <div class="top-title"><div class="mini-logo"><span></span><span></span><span></span></div><strong>ColdGuard</strong><em></em><span>Ladakh Forward Base Monitoring System</span></div>
-      <div class="top-right"><span class="live-dot"></span><span>Live Data</span><em></em><span id="date">26 Sep 2026</span><span id="clock">13:42</span><em></em><span class="user-icon">●</span><span>Field Ops</span></div>
+      <div class="top-right"><span class="live-dot simulated"></span><span id="dataMode">Demo Connected (simulated)</span><em></em><span id="date">26 Sep 2026</span><span id="clock">13:42</span><em></em><span class="user-icon">●</span><span id="signedInUser">Loading account…</span><button class="logout-btn" id="logoutBtn" type="button">Log out</button></div>
     </header>
 
     <section class="hero" id="master">
@@ -160,7 +160,8 @@
     </section>
   </main>
 </div>
-<script type="module" src="js/dashboard.js"></script>
+<script type="module" src="js/auth-guard.js"></script>
+
 
 
 

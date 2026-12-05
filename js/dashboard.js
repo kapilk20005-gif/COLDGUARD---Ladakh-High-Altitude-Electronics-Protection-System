@@ -1,4 +1,4 @@
-import { initializeApp } from "https://www.gstatic.com/firebasejs/12.2.1/firebase-app.js";
+import { getFirebaseApp } from "./firebase.js";
 import { getFirestore, collection, onSnapshot, query, orderBy, limit } from "https://www.gstatic.com/firebasejs/12.2.1/firebase-firestore.js";
 import { FIREBASE_CONFIG, COLLECTION, READING_LIMIT } from "./config.js";
 
@@ -14,17 +14,62 @@ const demo = [
 let bases = demo.map((x, i) => ({ ...x, id: `base${i + 1}` })); let firebaseLive = false;
 function fmt(v) { return Number.isFinite(Number(v)) ? Number(v).toFixed(1) : "—" }
 function status(b) { return b.battery < 25 || b.outTemp <= -30 ? 'crit' : b.battery < 45 || b.outTemp <= -24 ? 'warn' : 'ok' }
+function averageBaseValue(key) { return bases.reduce((sum, base) => sum + Number(base[key] || 0), 0) / Math.max(bases.length, 1) }
+const masterDemo = {
+  tempIn: averageBaseValue('inTemp'), tempOut: averageBaseValue('outTemp'),
+  hin: averageBaseValue('hin'), hout: averageBaseValue('hout'),
+  pin: averageBaseValue('pin'), pout: averageBaseValue('pout'),
+  solar: averageBaseValue('solar'), uv: averageBaseValue('uv'),
+  battery: averageBaseValue('battery')
+};
+function masterValues() {
+  if (!firebaseLive) return { ...masterDemo };
+  return {
+    tempIn: averageBaseValue('inTemp'), tempOut: averageBaseValue('outTemp'),
+    hin: averageBaseValue('hin'), hout: averageBaseValue('hout'),
+    pin: averageBaseValue('pin'), pout: averageBaseValue('pout'),
+    solar: averageBaseValue('solar'), uv: averageBaseValue('uv'),
+    battery: averageBaseValue('battery')
+  };
+}
 function card(b) { return `<article class="base-card" data-id="${b.id}"><div class="base-head"><div><div class="base-name">${b.name}</div><span class="status">Online</span></div><span class="arrow">→</span></div><div class="metric-row"><div class="metric"><span>♨ Temp IN</span><b>${fmt(b.inTemp)}°C</b></div><div class="metric"><span>♨ Temp OUT</span><b>${fmt(b.outTemp)}°C</b></div><div class="metric"><span>💧 Humidity IN</span><b>${b.hin}%</b></div><div class="metric"><span>💧 Humidity OUT</span><b>${b.hout}%</b></div></div><div class="wide-row"><div class="metric"><span>◌ Pressure IN</span><b>${fmt(b.pin)} kPa</b></div><div class="metric"><span>◌ Pressure OUT</span><b>${fmt(b.pout)} kPa</b></div></div><div class="bottom-row"><div class="metric"><span>☀ Solar Power</span><b>${b.solar} W (${b.solarMode})</b></div><div class="metric"><span>▣ Battery</span><b>${b.battery}%</b></div><div class="metric"><span>☼ UV</span><b>${fmt(b.uv)} mW/cm²</b></div></div><div class="card-footer">Last Update: ${new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</div></article>` }
 function render() {
   $('baseGrid').innerHTML = bases.map(card).join(''); document.querySelectorAll('.base-card').forEach(c => c.onclick = () => openDetail(bases.find(b => b.id === c.dataset.id)));
   const avg = k => bases.reduce((a, b) => a + Number(b[k] || 0), 0) / bases.length; const health = Math.round(avg('battery')); $('activeBases').textContent = bases.length; $('systemHealth').textContent = health >= 60 ? 'Good' : 'Attention'; $('lastUpdate').textContent = firebaseLive ? 'Live' : 'Demo';
+  $('dataMode').textContent = firebaseLive ? 'Firestore data · device status unverified' : 'Demo Connected (simulated)';
+  document.querySelector('.online-pill').textContent = firebaseLive ? 'Device status unverified' : 'Demo Connected (simulated)';
+  document.querySelector('.live-dot').classList.toggle('simulated', !firebaseLive);
+}
+function refreshMasterDetails() {
+  const overlay = document.getElementById('masterDetailOverlay');
+  if (!overlay) return;
+  const values = masterValues();
+  const formatted = {
+    tempIn: `${fmt(values.tempIn)}°C`,
+    tempOut: `${fmt(values.tempOut)}°C`,
+    hin: `${fmt(values.hin)}%`,
+    hout: `${fmt(values.hout)}%`,
+    pin: fmt(values.pin),
+    pout: fmt(values.pout),
+    solar: `${fmt(values.solar)} W`,
+    uv: fmt(values.uv),
+    battery: `${fmt(values.battery)}%`,
+    batteryAverage: `${fmt(values.battery)}%`
+  };
+  Object.entries(formatted).forEach(([key, value]) => {
+    const element = overlay.querySelector(`[data-master-value="${key}"]`);
+    if (element) element.textContent = value;
+  });
+  const sync = overlay.querySelector('#masterLastSync');
+  if (sync) sync.textContent = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false });
 }
 function openMasterDetails() {
   const old = document.getElementById('masterDetailOverlay'); if (old) old.remove();
   const avg = k => bases.reduce((a, b) => a + Number(b[k] || 0), 0) / Math.max(bases.length, 1);
   const min = k => Math.min(...bases.map(b => Number(b[k] || 0)));
   const max = k => Math.max(...bases.map(b => Number(b[k] || 0)));
-  const data = { tempIn: avg('inTemp'), tempOut: avg('outTemp'), hin: avg('hin'), hout: avg('hout'), pin: avg('pin'), pout: avg('pout'), solar: avg('solar'), uv: avg('uv'), battery: avg('battery') };
+  const data = masterValues();
+  const sourceLabel = firebaseLive ? 'Network average' : 'Simulated master-node reading';
   const online = bases.length;
   const critical = bases.filter(b => status(b) === 'crit').length;
   const warning = bases.filter(b => status(b) === 'warn').length;
@@ -45,29 +90,29 @@ function openMasterDetails() {
   else alerts.push({ c: 'ok', t: 'Humidity levels are currently within the configured monitoring range.' });
   const div = document.createElement('div'); div.id = 'masterDetailOverlay'; div.className = 'master-detail-overlay';
   div.innerHTML = `<div class="master-detail-page master-enhanced">
-  <div class="master-detail-head"><div><div class="master-kicker"></div></div><div class="master-head-actions"><span class="master-live"><i></i> ${firebaseLive ? 'FIREBASE LIVE' : 'DEMO DATA'}</span><button class="master-close" id="masterClose">✕ Close</button></div></div>
+  <div class="master-detail-head"><div><div class="master-kicker"></div></div><div class="master-head-actions"><span class="master-live ${firebaseLive ? 'received' : 'simulated'}"><i></i> ${firebaseLive ? 'FIRESTORE DATA · DEVICE UNVERIFIED' : 'DEMO CONNECTED · SIMULATED'}</span><button class="master-close" id="masterClose">✕ Close</button></div></div>
   <div class="master-overview master-overview-5">
-   <div class="mini-stat"><span>Network Status</span><b class="good-text">${healthy}/${online} Healthy</b><small>${warning + critical} need attention</small></div>
-   <div class="mini-stat"><span>Battery Average</span><b>${fmt(data.battery)}%</b><small>Lowest: ${lowest?.name || '—'} · ${fmt(lowest?.battery)}%</small></div>
+   <div class="mini-stat"><span>Network Status</span><b class="good-text">${firebaseLive ? `${healthy}/${online} Firestore records` : 'Demo Connected'}</b><small>${firebaseLive ? 'ESP32 status not reported' : 'Simulated master telemetry'}</small></div>
+   <div class="mini-stat"><span>Battery Average</span><b data-master-value="batteryAverage">${fmt(data.battery)}%</b><small>Lowest: ${lowest?.name || '—'} · ${fmt(lowest?.battery)}%</small></div>
    <div class="mini-stat"><span>Solar Generation</span><b>${fmt(data.solar)} W</b><small>Best: ${highestSolar?.name || '—'} · ${highestSolar?.solar || 0} W</small></div>
    <div class="mini-stat"><span>Temperature Span</span><b>${fmt(min('outTemp'))}° → ${fmt(max('outTemp'))}°</b><small>Outside network range</small></div>
-   <div class="mini-stat"><span>Last Sync</span><b>${new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false })}</b><small>${firebaseLive ? 'Firebase Firestore' : 'Local demo data'}</small></div>
+   <div class="mini-stat"><span>Last Update</span><b id="masterLastSync">${new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false })}</b><small>${firebaseLive ? 'Firestore snapshot · device status unverified' : 'Synthetic demo readings'}</small></div>
   </div>
   <div class="master-section-title"><div><h3> Master Node Detailes </h3></div><span class="range-pill"></span></div>
   <div class="master-sensors">
-   <div class="master-sensor blue"><div class="ms-label">🌡 Temperature IN</div><div class="ms-value">${fmt(data.tempIn)}°C</div><div class="ms-unit">Average · ${fmt(min('inTemp'))}° to ${fmt(max('inTemp'))}°C</div></div>
-   <div class="master-sensor blue"><div class="ms-label">🌡 Temperature OUT</div><div class="ms-value">${fmt(data.tempOut)}°C</div><div class="ms-unit">Average · ${fmt(min('outTemp'))}° to ${fmt(max('outTemp'))}°C</div></div>
-   <div class="master-sensor green"><div class="ms-label">💧 Humidity IN</div><div class="ms-value">${fmt(data.hin)}%</div><div class="ms-unit">Average relative humidity</div></div>
-   <div class="master-sensor green"><div class="ms-label">💧 Humidity OUT</div><div class="ms-value">${fmt(data.hout)}%</div><div class="ms-unit">Average relative humidity</div></div>
-   <div class="master-sensor violet"><div class="ms-label">⛰ Pressure IN</div><div class="ms-value">${fmt(data.pin)}</div><div class="ms-unit">kPa · network average</div></div>
-   <div class="master-sensor violet"><div class="ms-label">⛰ Pressure OUT</div><div class="ms-value">${fmt(data.pout)}</div><div class="ms-unit">kPa · network average</div></div>
-   <div class="master-sensor orange"><div class="ms-label">☀ Solar Power</div><div class="ms-value">${fmt(data.solar)} W</div><div class="ms-unit">MPP/PWM network average</div></div>
-   <div class="master-sensor orange"><div class="ms-label">☢ UV Radiation</div><div class="ms-value">${fmt(data.uv)}</div><div class="ms-unit">mW/cm² · network average</div></div>
-   <div class="master-sensor green"><div class="ms-label">🔋 Battery Life</div><div class="ms-value">${fmt(data.battery)}%</div><div class="ms-unit">Average remaining capacity</div></div>
+   <div class="master-sensor blue"><div class="ms-label">🌡 Temperature IN</div><div class="ms-value" data-master-value="tempIn">${fmt(data.tempIn)}°C</div><div class="ms-unit">${sourceLabel} · ${fmt(min('inTemp'))}° to ${fmt(max('inTemp'))}°C</div></div>
+   <div class="master-sensor blue"><div class="ms-label">🌡 Temperature OUT</div><div class="ms-value" data-master-value="tempOut">${fmt(data.tempOut)}°C</div><div class="ms-unit">${sourceLabel} · ${fmt(min('outTemp'))}° to ${fmt(max('outTemp'))}°C</div></div>
+   <div class="master-sensor green"><div class="ms-label">💧 Humidity IN</div><div class="ms-value" data-master-value="hin">${fmt(data.hin)}%</div><div class="ms-unit">${sourceLabel} · relative humidity</div></div>
+   <div class="master-sensor green"><div class="ms-label">💧 Humidity OUT</div><div class="ms-value" data-master-value="hout">${fmt(data.hout)}%</div><div class="ms-unit">${sourceLabel} · relative humidity</div></div>
+   <div class="master-sensor violet"><div class="ms-label">⛰ Pressure IN</div><div class="ms-value" data-master-value="pin">${fmt(data.pin)}</div><div class="ms-unit">${sourceLabel} · kPa</div></div>
+   <div class="master-sensor violet"><div class="ms-label">⛰ Pressure OUT</div><div class="ms-value" data-master-value="pout">${fmt(data.pout)}</div><div class="ms-unit">${sourceLabel} · kPa</div></div>
+   <div class="master-sensor orange"><div class="ms-label">☀ Solar Power</div><div class="ms-value" data-master-value="solar">${fmt(data.solar)} W</div><div class="ms-unit">${sourceLabel}</div></div>
+   <div class="master-sensor orange"><div class="ms-label">☢ UV Radiation</div><div class="ms-value" data-master-value="uv">${fmt(data.uv)}</div><div class="ms-unit">${sourceLabel} · mW/cm²</div></div>
+   <div class="master-sensor green"><div class="ms-label">🔋 Battery Life</div><div class="ms-value" data-master-value="battery">${fmt(data.battery)}%</div><div class="ms-unit">${sourceLabel} · remaining capacity</div></div>
   </div>
   <div class="master-lower-grid">
    <section class="master-panel"><div class="panel-head"><div><h3>Forward Base Health Matrix</h3><p>Click a base to open its complete telemetry.</p></div></div><div class="base-health-grid">${bases.map(b => `<button class="base-health ${status(b)}" data-base="${b.id}"><div><strong>${b.name.replace('Forward ', 'FB ')}</strong><span>${b.loc.replace('Ladakh · ', '')}</span></div><div class="health-values"><b>${fmt(b.battery)}%</b><small>Battery</small></div><i>→</i></button>`).join('')}</div></section>
-   <section class="master-panel"><div class="panel-head"><div><h3>Command Snapshot</h3><p>Key network extremes right now.</p></div></div><div class="snapshot-list"><div><span>🔋 Strongest battery</span><b>${strongest?.name || '—'} · ${fmt(strongest?.battery)}%</b></div><div><span>❄ Coldest outside</span><b>${coldest?.name || '—'} · ${fmt(coldest?.outTemp)}°C</b></div><div><span>☀ Highest solar</span><b>${highestSolar?.name || '—'} · ${highestSolar?.solar || 0} W</b></div><div><span>📡 Data link</span><b>${firebaseLive ? 'Firebase Firestore · Live' : 'Local demo mode'}</b></div></div></section>
+   <section class="master-panel"><div class="panel-head"><div><h3>Command Snapshot</h3><p>Key network extremes right now.</p></div></div><div class="snapshot-list"><div><span>🔋 Strongest battery</span><b>${strongest?.name || '—'} · ${fmt(strongest?.battery)}%</b></div><div><span>❄ Coldest outside</span><b>${coldest?.name || '—'} · ${fmt(coldest?.outTemp)}°C</b></div><div><span>☀ Highest solar</span><b>${highestSolar?.name || '—'} · ${highestSolar?.solar || 0} W</b></div><div><span>📡 Data source</span><b>${firebaseLive ? 'Firebase Firestore · device unverified' : 'Synthetic demo readings'}</b></div></div></section>
   </div>
   <div class="master-alerts"><div class="panel-head"><div><h3>System Status &amp; Alerts</h3><p>Prioritized checks for field personnel.</p></div><span class="alert-count ${critical ? 'danger' : warning ? 'warning' : ''}">${critical ? critical + ' Critical' : warning ? warning + ' Warning' : 'All Clear'}</span></div><div class="alert-list">${alerts.map(a => `<div class="alert-item ${a.c}">${a.t}</div>`).join('')}</div></div>
   <div class="master-footer-note"><span>MASTER NODE</span><b>Central monitoring only — base-level details remain available from each Forward Base.</b></div>
@@ -84,9 +129,26 @@ setInterval(clock, 1000); clock(); render();
 document.getElementById("masterDetailsBtn")?.addEventListener("click", openMasterDetails);
 document.querySelectorAll('.nav-item').forEach(btn => btn.addEventListener('click', () => { document.querySelectorAll('.nav-item').forEach(x => x.classList.remove('active')); btn.classList.add('active'); document.getElementById(btn.dataset.scroll)?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }));
 function hasConfig() { return Object.values(FIREBASE_CONFIG).every(v => typeof v === 'string' && v.trim()) }
-async function connectFirebase() { if (!hasConfig()) return; try { const app = initializeApp(FIREBASE_CONFIG), db = getFirestore(app); onSnapshot(collection(db, COLLECTION), snap => { const docs = snap.docs.map(d => ({ id: d.id, ...d.data() })); if (docs.length) { bases = docs.slice(0, 6).map((n, i) => ({ ...demo[i], ...n, id: n.id || `base${i + 1}`, name: n.name || `Forward Base ${i + 1}` })); render(); bases.forEach(b => listenLatest(db, b)) } firebaseLive = true; render() }, console.error) } catch (e) { console.error(e) } }
-function listenLatest(db, b) { const q = query(collection(db, `${COLLECTION}/${b.id}/readings`), orderBy('ts', 'desc'), limit(1)); onSnapshot(q, s => { if (!s.empty) { const r = s.docs[0].data(); Object.assign(b, { inTemp: r.tempIn ?? r.insideTemp ?? b.inTemp, outTemp: r.tempOut ?? r.outsideTemp ?? b.outTemp, hin: r.humidityIn ?? b.hin, hout: r.humidityOut ?? b.hout, pin: r.pressureIn ?? b.pin, pout: r.pressureOut ?? b.pout, solar: r.solarPower ?? r.powerSolar ?? b.solar, solarMode: r.solarMode ?? b.solarMode, uv: r.uv ?? r.uvIndex ?? b.uv, battery: r.battery ?? r.batteryLife ?? b.battery }); render() } }) }
+async function connectFirebase() { if (!hasConfig()) return; try { const app = getFirebaseApp(), db = getFirestore(app); onSnapshot(collection(db, COLLECTION), snap => { const docs = snap.docs.map(d => ({ id: d.id, ...d.data() })); firebaseLive = docs.length > 0; bases = docs.length ? docs.slice(0, 6).map((n, i) => ({ ...demo[i], ...n, id: n.id || `base${i + 1}`, name: n.name || `Forward Base ${i + 1}` })) : demo.map((x, i) => ({ ...x, id: `base${i + 1}` })); render(); refreshMasterDetails(); if (firebaseLive) bases.forEach(b => listenLatest(db, b)) }, error => { firebaseLive = false; bases = demo.map((x, i) => ({ ...x, id: `base${i + 1}` })); render(); refreshMasterDetails(); console.error("Firebase telemetry listener failed:", error) }) } catch (e) { console.error(e) } }
+function listenLatest(db, b) { const q = query(collection(db, `${COLLECTION}/${b.id}/readings`), orderBy('ts', 'desc'), limit(1)); onSnapshot(q, s => { if (!s.empty) { const r = s.docs[0].data(); Object.assign(b, { inTemp: r.tempIn ?? r.insideTemp ?? b.inTemp, outTemp: r.tempOut ?? r.outsideTemp ?? b.outTemp, hin: r.humidityIn ?? b.hin, hout: r.humidityOut ?? b.hout, pin: r.pressureIn ?? b.pin, pout: r.pressureOut ?? b.pout, solar: r.solarPower ?? r.powerSolar ?? b.solar, solarMode: r.solarMode ?? b.solarMode, uv: r.uv ?? r.uvIndex ?? b.uv, battery: r.battery ?? r.batteryLife ?? b.battery }); render(); refreshMasterDetails() } }) }
 connectFirebase();
+function vary(value, amount, min, max, digits = 1) {
+  const next = Math.min(max, Math.max(min, value + (Math.random() * 2 - 1) * amount));
+  return Number(next.toFixed(digits));
+}
+setInterval(() => {
+  if (firebaseLive) return;
+  masterDemo.tempIn = vary(masterDemo.tempIn, 0.3, 5, 25);
+  masterDemo.tempOut = vary(masterDemo.tempOut, 0.4, -25, 0);
+  masterDemo.hin = vary(masterDemo.hin, 1, 20, 70);
+  masterDemo.hout = vary(masterDemo.hout, 1, 40, 95);
+  masterDemo.pin = vary(masterDemo.pin, 0.1, 75, 90);
+  masterDemo.pout = vary(masterDemo.pout, 0.1, 60, 80);
+  masterDemo.solar = vary(masterDemo.solar, 8, 100, 600);
+  masterDemo.uv = vary(masterDemo.uv, 0.1, 0, 8);
+  masterDemo.battery = vary(masterDemo.battery, 0.1, 20, 100);
+  refreshMasterDetails();
+}, 3000);
 
 
 /* ===== ColdGuard Battery History ===== */
